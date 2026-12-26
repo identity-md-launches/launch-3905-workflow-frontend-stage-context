@@ -1,5 +1,5 @@
 /**
- * Browser checks of the finished export. Usage: node tests/e2e.mjs <play|chain|swap|failure> with FORK_RPC set for chain and swap.
+ * Browser checks of the finished export. Usage: node tests/e2e.mjs <play|modes|chain|swap|failure> with FORK_RPC set for chain and swap.
  * The export is served under a subpath. The public RPC hosts are answered by a local Anvil fork, and a test wallet announces
  * itself by EIP-6963. Nothing is ever sent to a real network.
  */
@@ -14,7 +14,7 @@ import { createPublicClient, encodeFunctionData, erc20Abi, formatEther, http, pa
 const here = dirname(fileURLToPath(import.meta.url)), dist = join(here, "..", "..", "dist"), part = process.argv[2] ?? "play", shots = process.env.SHOTS ?? join(here, "..", "..", "test", "scratch", "e2e");
 const pw = await import(process.env.IMD_PLAYWRIGHT ? pathToFileURL(process.env.IMD_PLAYWRIGHT).href : "playwright"), { chromium, webkit } = pw.default ?? pw;
 mkdirSync(shots, { recursive: true });
-const cfg = JSON.parse(readFileSync(join(dist, "imd-deployment.json"), "utf8")), RPCS = cfg.network.rpcUrls, port = { play: 8601, chain: 8602, swap: 8603, failure: 8604 }[part], anvilPort = port + 100;
+const cfg = JSON.parse(readFileSync(join(dist, "imd-deployment.json"), "utf8")), RPCS = cfg.network.rpcUrls, port = { play: 8601, chain: 8602, swap: 8603, failure: 8604, modes: 8605 }[part], anvilPort = port + 100;
 const at = (n) => cfg.contracts.find((c) => c.name === n).address, abi = (n) => JSON.parse(readFileSync(join(dist, "abi", `${n}.json`), "utf8"));
 let passed = 0; const failed = [];
 const ok = (cond, what, extra = "") => { if (cond) { passed++; if (process.env.VERBOSE) console.log("  ok", what, extra); } else { failed.push(what); console.log("  FAIL", what, extra); } };
@@ -169,6 +169,38 @@ const runs = {
     ok(bad.length === 0, "no script errors", bad.join(" | ")); ok([...hosts].every((h) => RPCS.some((u) => new URL(u).host === h)), "only the configured RPC hosts are contacted", [...hosts].join());
   },
 
+  /** The home board in every mode, and what replaces a board without losing it. */
+  async modes() {
+    const { page, bad } = await open({ chain: "down" }), n = () => count(page), home = async () => { await page.locator(".brand").click(); await page.waitForSelector("svg.board.home"); }, studio = async (m) => { await page.getByRole("link", { name: "Studio", exact: true }).click(); await btn(page, m).click(); };
+    const said = () => page.locator(".board-status").innerText(), key = async () => { await page.locator("svg.board").focus(); await page.keyboard.press("ArrowRight"); await page.keyboard.press("Enter"); };
+    ok(await page.locator(".hero .mode-bar").count() === 0, "Grow keeps the plain first screen");
+    const lead = { "Free-Lay": "Rotate", Fill: "Fill to 128", Stepped: "Next tile", Bound: "New silhouette", Clear: "New board", Shatter: "New board", Follow: "Show it again", Locked: "Deal another" };
+    for (const [m, name] of Object.entries(lead)) {
+      await studio(m); await home(); ok(await page.locator(".hero").getByRole("button", { name, exact: true }).count() === 1, `home shows the ${m} controls`);
+      await page.evaluate(() => scrollTo(0, 0)); const low = await page.locator(".hero .mode-bar").evaluate((e) => e.getBoundingClientRect().bottom); ok(low <= 844, `${m} controls are on the first screen at 390`, low);
+      for (const w of [320, 1280]) { await page.setViewportSize({ width: w, height: 844 }); await page.waitForTimeout(60); const o = await wide(page); ok(!o, `home in ${m} fits ${w}`, o); } await page.setViewportSize({ width: 390, height: 844 });
+      if (m === "Free-Lay" || m === "Locked") await audit(page, `home in ${m}`); await page.screenshot({ path: join(shots, `home-${m}-390.png`) });
+    }
+    await studio("Stepped"); await home(); const s0 = await n(); await btn(page, "Next tile").click(); ok((await n()) === s0 + 1, "Stepped plays from home"); await page.waitForTimeout(400); await page.reload(); await page.waitForSelector("svg.board.home"); await btn(page, "Next tile").click(); ok((await n()) === s0 + 2, "and after a reload");
+    // Replacing a board is undoable.
+    await studio("Grow"); await home(); while ((await n()) < 19) await key();
+    await btn(page, "Next tile set").click(); ok((await n()) === 14 && /Undo brings it back/.test(await said()), "changing the set says how to go back"); await btn(page, "Next tile set").click(); await btn(page, "Undo").click(); await btn(page, "Undo").click(); ok((await n()) === 19 && await page.locator("#set").inputValue() === "1", "undo brings back the board and its tile set");
+    await btn(page, "Redo").click(); ok(await page.locator("#set").inputValue() === "2" && (await n()) === 14, "redo changes the set again"); await btn(page, "Undo").click();
+    await page.locator(".set-card", { hasText: "Spectre" }).click(); await btn(page, "Undo").click(); ok((await n()) === 19, "a set card is undoable");
+    await studio("Fill"); await btn(page, "Fill to 128").click(); await page.waitForFunction(() => document.querySelector(".count strong").textContent === "128"); await btn(page, "Start over").click(); ok((await n()) === 1, "Start over leaves one tile"); await btn(page, "Undo").click(); ok((await n()) === 128, "and undo brings back 128");
+    await btn(page, "Stepped").click(); await btn(page, "Start over").click(); ok(await btn(page, "Back").isDisabled(), "Back does not jump to the replaced board"); await btn(page, "Next tile").click(); await btn(page, "Back").click(); ok((await n()) === 1 && await btn(page, "Back").isDisabled(), "Back lifts only what was laid"); await btn(page, "Undo").click(); ok((await n()) === 128, "Undo still reaches it");
+    // The plane waits while a game mode is played, even on another set.
+    await btn(page, "Clear").click(); await btn(page, "New board").click(); await btn(page, "Grow").click(); ok((await n()) === 128, "a new game board leaves the plane alone");
+    await btn(page, "Clear").click(); await btn(page, "Next tile set").click(); await btn(page, "Grow").click(); ok((await n()) === 14 && /Undo brings your last one back/.test(await said()), "another set in a game mode starts a new plane"); await btn(page, "Undo").click(); ok((await n()) === 128 && await page.locator("#set").inputValue() === "1", "and undo returns the last one");
+    await btn(page, "Clear").click(); await btn(page, "Next tile set").click(); await page.waitForTimeout(400); await page.reload(); await page.waitForSelector("svg.board"); ok((await n()) === 128 && await page.locator("#set").inputValue() === "1", "a reload in a game mode keeps the plane with its own set");
+    // One palette on its own.
+    await page.getByRole("tab", { name: "Colour" }).click(); const pressed = () => page.locator(".swatches[aria-pressed=true]").allInnerTexts().then((x) => x.join()), legend = () => page.locator("legend").first().innerText();
+    ok(await pressed() === "Standard" && /1 of 7/.test(await legend()), "the starting palette is shown as selected"); await btn(page, "Citrus").click(); await btn(page, "Standard").click(); ok(await pressed() === "Citrus" && /1 of 7/.test(await legend()), "Citrus can be used alone");
+    const gap = await page.evaluate(() => { const b = document.querySelector(".tools").getBoundingClientRect().bottom, r = document.createRange(); r.selectNodeContents(document.querySelector(".board-status")); return r.getBoundingClientRect().top - b; }); ok(gap >= 8, "the hint clears the board tools", gap);
+    await home(); const tops = await page.evaluate(() => ["live", "sets", "money", "contracts"].map((id) => document.getElementById(id).getBoundingClientRect().top)); ok(tops.every((t, i) => !i || t > tops[i - 1]), "home order: live, sets, earnings, contracts", tops.join());
+    ok(bad.length === 0, "no script errors", bad.join(" | "));
+  },
+
   async chain() {
     await fork();
     const client = createPublicClient({ transport: http(node) }), read = (n, functionName, args = []) => client.readContract({ address: at(n), abi: abi(n), functionName, args });
@@ -209,7 +241,7 @@ const runs = {
     ok(solved, "a minted level can be filled", await covered());
     await btn(page, "Mint plane").click(); await page.getByLabel("Theme number").fill("1"); await page.waitForFunction(() => /Level holder/.test(document.querySelector(".shares")?.textContent ?? "") && /Theme holder/.test(document.querySelector(".shares").textContent)); ok(/50%/.test(await page.locator(".shares").innerText()), "shares show level 25%, theme 10%, referrer 15%, owner 50%");
     const p2 = await preview(), owed = await read("PlaneArtNFT", "pendingWithdrawals", [A]); await mint.click(); await done(/Plane 2 is yours/); ok(p2 === await read("PlaneArtNFT", "svg", [2n]), "themed plane preview equals svg(2)"); const art = await read("PlaneArtNFT", "getArtwork", [2n]); ok(art.levelId === 1n && art.themeId === 1n, "level and theme recorded"); ok((await read("PlaneArtNFT", "pendingWithdrawals", [A])) - owed === parseEther("0.00175"), "level and theme holder credited 35%");
-    ok(await page.locator(".facts.three dd").nth(2).innerText() === "1 of 43", "held sets read from holderSetMask");
+    ok(await page.locator(".facts.three dd").nth(2).innerText() === "1 of 43", "held sets read from holderSetMask"); ok(await page.locator(".wallet-line").getByText("Sets held: Hat", { exact: true }).isVisible(), "and named in the drawer");
     // Market: list, stale guard, buy, cancel, cancelTo, burn.
     await tab("Market"); await btn(page, "Yours").click(); const card = (n) => page.locator(".card", { hasText: `Plane ${n}` }); await card(1).getByText("Sell Plane 1").click(); await card(1).getByLabel("Price in ETH").fill("0.4"); ok(/0\.36 ETH after a sale/.test(await card(1).innerText()), "listing shows the seller's share"); await btn(page, "List for sale").click(); await said(/Plane 1 is for sale at 0.4 ETH/);
     await card(1).getByText(/Listed for 0.4 ETH/).waitFor(); await page.screenshot({ path: join(shots, "market-yours-390.png") });
@@ -252,7 +284,8 @@ const runs = {
   },
 
   async failure() {
-    { const { page, browser } = await open({ chain: "down" }); await page.getByText(/Unable to read the contracts/).first().waitFor({ timeout: 30000 }); ok(true, "RPC down: sections say so and offer a retry"); await btn(page, "Connect").click(); await page.locator(".sheet").getByRole("button", { name: "Browser wallet" }).click(); await page.getByText(/No wallet extension was found/).waitFor(); ok(true, "no wallet installed: explained in place"); await browser.close(); }
+    { const { page, browser } = await open({ chain: "down" }); await page.getByText(/Unable to read the contracts/).first().waitFor({ timeout: 30000 }); ok(true, "RPC down: sections say so and offer a retry"); const check = page.locator("[aria-labelledby=contracts] p"); await check.getByText(/The check failed/).waitFor({ timeout: 30000 }); ok(/The check failed: The public RPC did not answer\. Check your connection and try again\./.test(await check.innerText()) && !/https?:|viem|jsonrpc|Request body/i.test(await check.innerText()) && await check.getByRole("button", { name: "Check again" }).isVisible(), "the contract check fails in plain words, with a retry", await check.innerText()); await btn(page, "Connect").click(); await page.locator(".sheet").getByRole("button", { name: "Browser wallet" }).click(); await page.getByText(/No wallet extension was found/).waitFor(); ok(true, "no wallet installed: explained in place"); await browser.close(); }
+    { wallet.chain = cfg.walletAddChain.chainId; const { page, browser } = await open({ chain: "down", withWallet: true }); await btn(page, "Connect").click(); await btn(page, "Test Wallet").click(); await btn(page, "Mint this plane").click(); const why = page.locator(".action .hint", { hasText: "Transactions are off" }); await why.waitFor({ timeout: 30000 }); ok(/^Transactions are off: The public RPC did not answer\. Check your connection and try again\. Check again$/.test((await why.innerText()).trim()), "a blocked transaction button says why in plain words", await why.innerText()); await browser.close(); }
     { tamper = { "imd-deployment.json": 404 }; const { page, browser, bad } = await open({ chain: "down" }); await page.getByText(/Minting and trading are off/).waitFor(); const s = await middle(page, "path.slot", 1); await page.mouse.click(s.x, s.y); ok((await count(page)) === 15 && !bad.length, "missing deployment file: game still plays"); await browser.close(); tamper = {}; }
     { const real = await canWebkit(), name = real ? "WebKit" : "Phone emulation in Chromium"; if (!real) console.log("  WebKit cannot start on this machine; using Chromium with phone emulation");
       const phone = { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1", hasTouch: true, isMobile: true, deviceScaleFactor: 2 };

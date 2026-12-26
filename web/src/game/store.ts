@@ -12,9 +12,9 @@ export interface State {
   follow: Follow | null; theme: Theme; turning: boolean; voice: Voice; muted: boolean; status: string; cursor: number; camera: { x: number; y: number; w: number } | null;
   shards: { tiles: Tile[]; key: number } | null; fresh: number; blocked: boolean;
 }
-interface Snap { tiles: Tile[]; taps: number; hand: Hand; solved: boolean }
+interface Snap { setIndex: number; tiles: Tile[]; taps: number; hand: Hand; solved: boolean }
 const KEY = "tiled-planes-v1", MAX_PLAY = 360;
-let past: Snap[] = [], future: Snap[] = [], stash: Tile[] | null = null, run = 0;
+let past: Snap[] = [], future: Snap[] = [], stash: { setIndex: number; tiles: Tile[] } | null = null, run = 0;
 const subs = new Set<() => void>();
 const firstHand = (): Hand => ({ proto: 0, deg: 0, flip: false });
 const grown = (i: number, n: number) => { const s = loadSet(i); return spreadFrom(s, 0, n).map((k) => refTile(s, k)); };
@@ -62,13 +62,15 @@ export function set(p: Partial<State>) {
   if (typeof window === "undefined") return;
   clearTimeout(saveTimer);
   saveTimer = window.setTimeout(() => {
-    const plane = BUILD_MODES.includes(state.mode) ? state.tiles : stash ?? [];
+    const plane = building() ? state : stash ?? { setIndex: state.setIndex, tiles: [] };
     try {
-      localStorage.setItem(KEY, JSON.stringify({ setIndex: state.setIndex, mode: state.mode, voice: state.voice, muted: state.muted, theme: themeJson(state.theme), tiles: plane.map(({ proto, x, y, deg, flip, ref }) => ({ proto, x, y, deg, flip, ref })) }));
+      localStorage.setItem(KEY, JSON.stringify({ setIndex: plane.setIndex, mode: state.mode, voice: state.voice, muted: state.muted, theme: themeJson(state.theme), tiles: plane.tiles.map(({ proto, x, y, deg, flip, ref }) => ({ proto, x, y, deg, flip, ref })) }));
     } catch { /* Private browsing: play goes on without saving. */ }
   }, 300);
 }
-const snapNow = (): Snap => ({ tiles: state.tiles, taps: state.taps, hand: state.hand, solved: state.solved });
+/** In a build mode the board is the visitor's own plane; the other modes deal a board and keep that plane in the stash. */
+const building = () => BUILD_MODES.includes(state.mode);
+const snapNow = (): Snap => ({ setIndex: state.setIndex, tiles: state.tiles, taps: state.taps, hand: state.hand, solved: state.solved });
 const remember = () => { past.push(snapNow()); if (past.length > 200) past.shift(); future = []; };
 const sound = (note: number, kind?: "lay" | "lift" | "miss" | "win") => { if (!state.muted) play(state.voice, note, kind); };
 export const tileSet = () => loadSet(state.setIndex);
@@ -77,8 +79,10 @@ const calm = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-red
 export const canUndo = () => past.length > 0;
 export const canRedo = () => future.length > 0;
 
-export function undo() { const s = past.pop(); if (!s) return; run++; future.push(snapNow()); set({ ...s, cursor: -1, fresh: -1, shards: null, blocked: false, status: "Undone." }); sound(0, "lift"); }
-export function redo() { const s = future.pop(); if (!s) return; run++; past.push(snapNow()); set({ ...s, cursor: -1, fresh: -1, shards: null, status: "Redone." }); sound(2); }
+/** A camera set on one tile set means nothing on another. */
+const back = (s: Snap): Partial<State> => (s.setIndex === state.setIndex ? s : { ...s, camera: null });
+export function undo() { const s = past.pop(); if (!s) return; run++; future.push(snapNow()); set({ ...back(s), cursor: -1, fresh: -1, shards: null, blocked: false, status: "Undone." }); sound(0, "lift"); }
+export function redo() { const s = future.pop(); if (!s) return; run++; past.push(snapNow()); set({ ...back(s), cursor: -1, fresh: -1, shards: null, status: "Redone." }); sound(2); }
 
 function begin(mode: Mode, setIndex: number, keep: Tile[] | null) {
   run++; past = []; future = [];
@@ -93,20 +97,30 @@ function begin(mode: Mode, setIndex: number, keep: Tile[] | null) {
   }
 }
 export function setMode(m: Mode) {
-  if (BUILD_MODES.includes(state.mode)) stash = state.tiles;
-  begin(m, state.setIndex, BUILD_MODES.includes(m) ? stash : null);
+  if (building()) stash = state;
+  const kept = BUILD_MODES.includes(m) ? stash : null, fits = kept?.setIndex === state.setIndex;
+  begin(m, state.setIndex, fits ? kept!.tiles : null);
+  if (kept && !fits) { past = [{ ...snapNow(), setIndex: kept.setIndex, tiles: kept.tiles }]; set({ status: "A new board for this tile set. Undo brings your last one back." }); }
 }
-export function setSet(i: number) { stash = null; begin(BUILD_MODES.includes(state.mode) || state.levelId === null ? state.mode : "Bound", i, null); }
-export function restart() { stash = null; begin(state.mode, state.setIndex, null); }
+/** Start a new board. In a build mode the one it replaces stays in the undo history. */
+function replace(mode: Mode, setIndex: number, keep: Tile[] | null = null) {
+  if (!building()) return begin(mode, setIndex, keep);
+  remember();
+  const kept = past;
+  begin(mode, setIndex, keep);
+  past = kept;
+  set({ status: "Board replaced. Undo brings it back." });
+}
+export function setSet(i: number) { replace(building() || state.levelId === null ? state.mode : "Bound", i); }
+export function restart() { replace(state.mode, state.setIndex); }
 export function clearBoard() { remember(); set({ tiles: [], cursor: -1, camera: null, status: "Board emptied. Undo brings it back." }); sound(0, "lift"); }
 export function loadLevel(id: string, setIndex: number, ring: Ring) {
-  if (BUILD_MODES.includes(state.mode)) stash = null;
+  if (building()) stash = state;
   begin("Bound", setIndex, null);
   set({ region: asRegion(ring), levelId: id, status: `Level ${id} is on the board. Fill the silhouette.` });
 }
 export function loadPlane(setIndex: number, tiles: Tile[], theme?: Theme) {
-  stash = null;
-  begin("Free-Lay", setIndex, tiles);
+  replace("Free-Lay", setIndex, tiles);
   set({ status: `Loaded ${tiles.length} tiles.`, ...(theme ? { theme } : {}) });
 }
 
@@ -214,8 +228,11 @@ function spill(t: Target & { kind: "add" }) {
   if (room <= 0) return set({ status: "The plane already holds 128 tiles, the most a token can store." });
   grow(t, room, 45);
 }
+/** Back retraces tiles laid on this board. It never jumps to a board that this one replaced; that is what Undo is for. */
+const laidLast = () => { const s = past.at(-1); return !!s && s.setIndex === state.setIndex && s.tiles.length < state.tiles.length; };
+export const canStepBack = () => state.tiles.length > 1 || laidLast();
 export function step(n: number) {
-  if (n < 0) { if (past.length) undo(); else if (state.tiles.length > 1) { set({ tiles: state.tiles.slice(0, -1), fresh: -1 }); sound(0, "lift"); } return; }
+  if (n < 0) { if (laidLast()) undo(); else if (state.tiles.length > 1) { set({ tiles: state.tiles.slice(0, -1), fresh: -1 }); sound(0, "lift"); } return; }
   const room = Math.min(n, MAX_TILES - state.tiles.length);
   if (room <= 0) return set({ status: "The plane already holds 128 tiles, the most a token can store." });
   const s = tileSet();

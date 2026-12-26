@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { MODES, MODE_HELP, covered, ringOf, spreadFrom, type Mode } from "./game/engine";
-import { canRedo, canUndo, chooseVoice, clearBoard, flip, get, loadPlane, pick, readTiles, redo, restart, rotate, set, setMode, setSet, setTheme, showOrder, skipPiece, step, tileSet, toggleMute, turn, undo, useGame } from "./game/store";
+import { canRedo, canStepBack, canUndo, chooseVoice, clearBoard, flip, get, loadPlane, pick, readTiles, redo, restart, rotate, set, setMode, setSet, setTheme, showOrder, skipPiece, step, tileSet, toggleMute, turn, undo, useGame } from "./game/store";
 import { VOICES } from "./game/sound";
 import { SETS, loadSet, type Family } from "./geo/catalog";
 import { MAX_TILES } from "./geo/codec";
@@ -66,7 +66,7 @@ export function ModeBar() {
     case "Free-Lay": return <div className="mode-bar"><Pieces /><div className="row"><button type="button" className="btn" disabled={!tiles.length} onClick={clearBoard}>Empty the board</button>{again("Start over")}</div></div>;
     case "Grow": return <div className="mode-bar row">{again("Start over")}</div>;
     case "Fill": return <div className="mode-bar row"><button type="button" className="btn" disabled={tiles.length >= MAX_TILES} onClick={() => step(MAX_TILES)}>Fill to 128</button>{again("Start over")}</div>;
-    case "Stepped": return <div className="mode-bar row"><button type="button" className="btn" disabled={tiles.length < 2 && !canUndo()} onClick={() => step(-1)}>Back</button><button type="button" className="btn" disabled={tiles.length >= MAX_TILES} onClick={() => step(1)}>Next tile</button><button type="button" className="btn" disabled={tiles.length >= MAX_TILES} onClick={() => step(10)}>Ten more</button>{again("Start over")}</div>;
+    case "Stepped": return <div className="mode-bar row"><button type="button" className="btn" disabled={!canStepBack()} onClick={() => step(-1)}>Back</button><button type="button" className="btn" disabled={tiles.length >= MAX_TILES} onClick={() => step(1)}>Next tile</button><button type="button" className="btn" disabled={tiles.length >= MAX_TILES} onClick={() => step(10)}>Ten more</button>{again("Start over")}</div>;
     case "Bound": return <div className="mode-bar"><p>{levelId ? `Level ${levelId}. ` : ""}{region ? `${Math.round(covered(tileSet(), tiles, region) * 100)}% covered.` : ""}{solved ? " Solved." : ""}</p><Pieces /><div className="row"><button type="button" className="btn" disabled={!tiles.length} onClick={clearBoard}>Empty the board</button>{again("New silhouette")}<button type="button" className="btn" onClick={() => openPanel({ tab: "Mint", mint: "Level" })}>Find minted levels</button></div></div>;
     case "Clear": case "Shatter": return <div className="mode-bar row"><p>{tiles.length} left, {taps} {taps === 1 ? "tap" : "taps"}</p>{again("New board")}</div>;
     case "Follow": return <div className="mode-bar row"><p>Round {follow?.round ?? 1}</p><button type="button" className="btn" disabled={follow?.phase === "watch"} onClick={showOrder}>{follow?.phase === "missed" ? "Try this round again" : "Show it again"}</button>{again("New game")}</div>;

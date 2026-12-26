@@ -8,6 +8,7 @@ export interface Theme { groups: string[][]; map: number[]; blend: number; patte
 export interface ChainTheme { palette: Hex; paletteSizes: Hex; colorMap: Hex; blendMode: number; pattern: number; driftAngle: number; strokeWidth: number; epoch: bigint }
 
 export const PALETTES: Record<string, string[]> = {
+  Standard: ["#f5f0e2", "#d4b68a", "#6e7c56"],
   Cream: ["#f5f0e2", "#eadfbf", "#d9c79a"],
   Bamboo: ["#d4b68a", "#a98a55", "#6e7c56"],
   Citrus: ["#73ed1d", "#d5f122", "#f4c12a"],

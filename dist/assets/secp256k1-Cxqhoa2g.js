@@ -1,1 +1,0 @@
-export{n as secp256k1}from"./Root-Dr5Imn_X.js";

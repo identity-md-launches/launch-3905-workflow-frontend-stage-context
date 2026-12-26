@@ -38,13 +38,16 @@ Run from `web/`. `e2e` serves `dist/` under a subpath and drives it in Chromium.
 | `npm run check:export` | Passed: file hashes, ABI hashes, deployment, pool key and network block match the handoff |
 | `npm test` | 98 of 98: every set tiles without gaps or overlaps, encoding agrees with the contracts', themes round-trip |
 | `npm run e2e play` | 84 of 84 |
-| `npm run e2e chain` | 74 of 74 |
+| `npm run e2e modes` | 55 of 55 |
+| `npm run e2e chain` | 75 of 75 |
 | `npm run e2e swap` | 13 of 13 |
-| `npm run e2e failure` | 10 of 10 |
+| `npm run e2e failure` | 12 of 12 |
 | Design probe (`taste.mjs`) | 16 of 16 at 320, 390 and 1440px wide |
-| Real public RPC, read only | The export loaded live totals, verified the deployed code at block 26,712,951 and read the pool rate, with no errors |
+| Real public RPC, read only | The export loaded live totals, and verified the deployed code at block 26,713,043; an earlier build also read the pool rate |
 
 **`play`** covers all nine modes, keyboard and pointer play, seven-palette mixing, all eight voices, SVG, JSON and theme files, an offline spell, a reload, and page widths from 320 to 1440px.
+
+**`modes`** plays the home page in all nine modes, at 320, 390 and 1280px. It also covers undo after a changed tile set or Start over, a plane kept while a game mode is played, one palette used alone, and the order of the home page.
 
 **`chain`** runs the deployed contracts on a local Anvil fork of Ethereum with a test wallet. It covers:
 
@@ -91,10 +94,30 @@ Contrast computed from the tokens:
 | Medium | `web/src/chain/Drawer.tsx:138` | The cancel form opened by itself after listing | Each form keeps its own state |
 | Medium | `web/src/styles.css:95` | A nine-digit balance broke in the middle at 320px | Amounts stay on one line |
 | Medium | `web/src/Controls.tsx:101`, `:162` | Two studio panels skipped a heading level | Headings follow the page's order |
-| Medium | `web/src/App.tsx:17`, `:39` | Keyboard help sat outside the main landmark | Moved inside it |
+| Medium | `web/src/App.tsx:20`, `:44` | Keyboard help sat outside the main landmark | Moved inside it |
 | Low | `web/src/styles.css:111` | One drawer tab wrapped alone at 320px | Smaller tabs at that width |
 | Low | `web/src/styles.css:112` | An earnings amount dropped below its label | The label wraps instead |
 | Low | `web/src/styles.css:113` | The brand wrapped beside a connected wallet | The mark stands alone when space is short |
+
+### Second round, from an independent review
+
+Every finding was real. Those visible in a browser were reproduced on the previous export. The sixth needed a wallet holding a plane, so it was confirmed in source and tested on the fork.
+
+| Severity | Where | Problem | Fix |
+| --- | --- | --- | --- |
+| High | `web/src/App.tsx:24` | Home had no controls for any mode but Grow, so Stepped looked broken | Home shows the mode's controls under the hint |
+| Medium | `web/src/game/store.ts:106` | A new tile set or Start over erased the board for good | Undo brings back the board with its tile set |
+| Medium | `web/src/theme.ts:11` | The starting palette had no chip and could not be switched off | It is now the first chip, Standard |
+| Medium | `web/src/chain/Root.tsx:35`, `web/src/chain/tx.tsx:67` | With the RPC down, two messages showed a raw request dump | Plain sentence, and "Check again" beside it |
+| Medium | `web/src/App.tsx:26` | On a phone the market started below all 43 set cards | It follows the board, at 881px instead of 6,208px |
+| Low | `web/src/chain/Drawer.tsx:35` | Names of held sets were only in a hover title | They are listed as text |
+| Low | `web/src/styles.css:83` | The studio hint touched the board tools | 8px between them |
+
+The undo problem had three relatives, fixed with it:
+
+- Changing the set in a game mode, such as Clear, dropped the plane built before it. The plane now waits, or Undo returns it.
+- Playing a level or opening a file also dropped it. A level now keeps it, and a file opened in Free-Lay, Grow, Fill or Stepped can be undone. A file opened in another mode still replaces it.
+- Stepped's Back only lifts tiles laid on the current board. Undo is what returns a replaced one.
 
 **Kept on purpose:** transaction buttons are disabled until their inputs are valid, although the guide prefers validating on submit. The reason is always shown beside the button.
 
@@ -109,6 +132,7 @@ Contrast computed from the tokens:
 
 ## Known limits
 
+- **Home on a phone, outside Grow.** Every mode's controls fit the first screen at 390 by 844. In Free-Lay and Bound the mint button falls just below it. A first visit opens in Grow, where it fits.
 - **Share image.** `og:image` is a relative path until the final domain is known. Many services need a full URL, so set it in `web/index.html` and rebuild once the domain exists.
 - **Offline play** works once the page has loaded. There is no service worker, so a fresh visit needs a connection.
 - **No dollar values.** The site has no dollar price source on chain.

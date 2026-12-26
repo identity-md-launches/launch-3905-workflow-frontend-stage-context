@@ -32,7 +32,7 @@ function WalletSummary() {
   return (
     <div className="wallet-line">
       <div className="row between"><Addr a={net.address!} /><button type="button" className="link" onClick={() => leave(c)}>Disconnect</button></div>
-      {net.wrong ? <p className="error" role="alert">This wallet is on another network. The contracts are on {c.dep.network.name}.</p> : <State q={q}>{q.data && <dl className="facts three"><div><dt>ETH</dt><dd>{amount(q.data.bal, 18, 4)}</dd></div><div><dt>PLANES</dt><dd>{amount(q.data.planes, 18, 2)}</dd></div><div><dt>Sets held</dt><dd title={q.data.sets.map((s) => s.name).join(", ") || undefined}>{q.data.sets.length} of 43</dd></div></dl>}</State>}
+      {net.wrong ? <p className="error" role="alert">This wallet is on another network. The contracts are on {c.dep.network.name}.</p> : <State q={q}>{q.data && <><dl className="facts three"><div><dt>ETH</dt><dd>{amount(q.data.bal, 18, 4)}</dd></div><div><dt>PLANES</dt><dd>{amount(q.data.planes, 18, 2)}</dd></div><div><dt>Sets held</dt><dd>{q.data.sets.length} of 43</dd></div></dl>{q.data.sets.length > 0 && <p className="hint">Sets held: {q.data.sets.map((s) => s.name).join(", ")}</p>}</>}</State>}
     </div>
   );
 }

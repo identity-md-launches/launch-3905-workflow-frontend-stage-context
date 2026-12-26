@@ -64,7 +64,7 @@ export function Action({ label, busyLabel, prepare, outcome, blocked, primary = 
   if (!net.connected) button = <button type="button" className={cls} onClick={() => openPanel({ connect: true })}>Connect wallet</button>;
   else if (net.wrong) button = <button type="button" className={cls} disabled={sw.busy} onClick={() => void sw.go()}>{sw.busy ? "Switching" : `Switch to ${c.dep.network.name}`}</button>;
   else button = <button type="button" className={cls} disabled={busy || !ok.data || !!blocked} aria-busy={busy} onClick={() => void go()}>{busy && <span className="spin" aria-hidden="true" />}{busy ? busyLabel : label}</button>;
-  const why = !net.connected ? "" : net.wrong ? sw.error || `Your wallet is on another network. These contracts are on ${c.dep.network.name}.` : ok.error ? `Transactions are off: ${ok.error.message}` : ok.isPending ? "Checking the deployed contracts" : blocked || "";
+  const why = !net.connected ? "" : net.wrong ? sw.error || `Your wallet is on another network. These contracts are on ${c.dep.network.name}.` : ok.error ? `Transactions are off: ${explain(ok.error)}` : ok.isPending ? "Checking the deployed contracts" : blocked || "";
   return (
     <div className="action">
       {button}

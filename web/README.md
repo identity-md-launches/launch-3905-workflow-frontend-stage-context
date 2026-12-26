@@ -45,12 +45,13 @@ npm run check:export          # file hashes, ABI hashes, deployment identity
 
 npx playwright install chromium
 npm run e2e play              # the game, layout, exports, accessibility audit
+npm run e2e modes             # home in every mode, undoing a replaced board, palettes
 npm run e2e failure           # RPC down, no wallet, missing file, phone, reduced motion
 FORK_RPC=<Ethereum RPC URL> npm run e2e chain   # mint, market, spotlight, withdraw
 FORK_RPC=<Ethereum RPC URL> npm run e2e swap    # approvals, buy, sell
 ```
 
-The four `e2e` parts test the finished export, so build first. They use separate ports and can run at the same time. `chain` and `swap` also need Foundry's `anvil`: they run on a local fork with a test wallet and never send anything to Ethereum. Screenshots go to `test/scratch/e2e/`, or to the folder in `SHOTS`.
+The five `e2e` parts test the finished export, so build first. They use separate ports and can run at the same time. `chain` and `swap` also need Foundry's `anvil`: they run on a local fork with a test wallet and never send anything to Ethereum. Screenshots go to `test/scratch/e2e/`, or to the folder in `SHOTS`.
 
 Results are in [`docs/FRONTEND_VALIDATION.md`](../docs/FRONTEND_VALIDATION.md). The design system is in [`docs/DESIGN.md`](../docs/DESIGN.md).
 

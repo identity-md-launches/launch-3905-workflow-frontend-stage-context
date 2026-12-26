@@ -2,6 +2,7 @@ import { Component, Suspense, lazy, useState, type ReactNode } from "react";
 import { Board } from "./Board";
 import { ColourPanel, Count, ModeBar, ModePicker, SavePanel, SetGrid, SetSelect, SoundPanel, Status, Tools } from "./Controls";
 import { SITE_NAME } from "./config";
+import { useGame } from "./game/store";
 import { Tabs, openPanel, useRoute } from "./ui";
 
 const ChainRoot = lazy(() => import("./chain/Root"));
@@ -11,15 +12,18 @@ const mint = () => openPanel({ tab: "Mint", mint: "Plane" });
 const Mark = () => <svg className="mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" /><path d="M16 5 25.5 10.5V21.5L16 27 6.5 21.5V10.5Z" /><path className="cut" d="M16 5V16M16 16 25.5 21.5M16 16 6.5 21.5" /></svg>;
 const Keys = () => <p id="board-keys" className="sr">Use the arrow keys to move between places or tiles and Enter to act. R rotates, F flips, P changes piece, U undoes, plus and minus zoom, 0 fits the board.</p>;
 
-function Home() {
+type Slot = (e: Element | null) => void;
+function Home({ live, contracts }: { live: Slot; contracts: Slot }) {
+  const mode = useGame((s) => s.mode);
   return (
     <main id="main">
       <Keys />
-      <div className="hero">
+      <div className={mode === "Grow" ? "hero" : "hero has-mode"}>
         <div className="intro"><h1>Forty-three ways to cover infinity</h1><p className="lead">Lay tiles free in your browser, then mint the pattern on Ethereum for 0.005&nbsp;ETH.</p></div>
         <div className="stage"><Board page="home" /><div className="stage-bar"><Count /><Tools /></div></div>
-        <div className="hero-controls"><Status /><SetSelect /><div className="row"><button type="button" className="btn primary" onClick={mint}>Mint this plane</button><a className="btn" href="#/studio">Open the studio</a></div></div>
+        <div className="hero-controls"><Status />{mode !== "Grow" && <ModeBar />}<SetSelect /><div className="row"><button type="button" className="btn primary" onClick={mint}>Mint this plane</button><a className="btn" href="#/studio">Open the studio</a></div></div>
       </div>
+      <div className="live" ref={live} />
       <section className="band" aria-labelledby="sets"><h2 id="sets">Pick a tile set</h2><p>Some repeat. Some never do. Every one fills the plane with no gaps.</p><SetGrid heading="h3" onPick={() => { document.querySelector("svg.board")?.scrollIntoView({ block: "center" }); document.querySelector<SVGSVGElement>("svg.board")?.focus({ preventScroll: true }); }} /></section>
       <section className="band" aria-labelledby="money"><h2 id="money">Who earns from what</h2>
         <div className="tables">
@@ -28,6 +32,7 @@ function Home() {
         </div>
         <p>If a plane has no level, theme or referrer, that share goes to the launch owner. Level, theme and boost payments go to the launch owner in full. Earnings wait in the contracts until you withdraw them.</p>
       </section>
+      <div ref={contracts} />
     </main>
   );
 }
@@ -46,7 +51,7 @@ function Studio() {
   );
 }
 export function App() {
-  const route = useRoute(), [wallet, setWallet] = useState<Element | null>(null), [live, setLive] = useState<Element | null>(null), [ready, setReady] = useState(false);
+  const route = useRoute(), [wallet, setWallet] = useState<Element | null>(null), [live, setLive] = useState<Element | null>(null), [contracts, setContracts] = useState<Element | null>(null), [ready, setReady] = useState(false);
   return (
     <>
       <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); const m = document.getElementById("main")!; m.tabIndex = -1; m.focus(); }}>Skip to content</a>
@@ -54,10 +59,9 @@ export function App() {
         <nav aria-label="Main"><a href="#/studio" aria-current={route === "studio" ? "page" : undefined}>Studio</a><button type="button" className="nav-btn" onClick={() => openPanel({ tab: "Market" })}>Market</button><button type="button" className="nav-btn wide-only" onClick={() => openPanel({ tab: "Swap" })}>Swap</button></nav>
         <div className="wallet-slot"><div ref={setWallet} className="slot-in" />{!ready && <button type="button" className="btn wallet" onClick={() => openPanel({ connect: true })}>Connect</button>}</div>
       </header>
-      {route === "studio" ? <Studio /> : <Home />}
-      {route === "home" && <div className="live" ref={setLive} />}
+      {route === "studio" ? <Studio /> : <Home live={setLive} contracts={setContracts} />}
       <footer><p>{SITE_NAME} plays offline once loaded. Your board is kept in this browser only.</p></footer>
-      <Guard><Suspense fallback={null}><ChainRoot wallet={wallet} live={live} onReady={setReady} /></Suspense></Guard>
+      <Guard><Suspense fallback={null}><ChainRoot wallet={wallet} live={live} contracts={contracts} onReady={setReady} /></Suspense></Guard>
     </>
   );
 }

@@ -13,7 +13,7 @@ System-wide rules:
 - **One filled button per view.** It is the next step the visitor is most likely to want.
 - **Numbers and addresses are content.** They are readable, copyable and never decorative.
 
-The home hero, with its headline beside a live board, belongs to that page and is not a rule for others.
+Home runs in this order: board, live market, tile sets, who earns what, contracts. The home hero, with its headline beside a live board, belongs to that page and is not a rule for others.
 
 ## Colors
 
@@ -72,6 +72,7 @@ Spacing tokens: `--s1` 4px, `--s2` 8px, `--s3` 12px, `--s4` 16px, `--s6` 24px, `
 | --- | --- |
 | Up to 368px | The brand is the mark alone and drawer tabs use small text |
 | Up to 432px | The brand is the mark alone while a wallet is connected |
+| Below 960px, in any mode but Grow | The home board is at most 270px tall, so the mode's controls stay on the first screen |
 | From 640px | The drawer moves from the bottom to a 480px panel on the right; Swap joins the header |
 | From 960px | Home and studio place controls beside the board |
 
@@ -106,6 +107,7 @@ The drawer is square-cornered when docked to the side. The tile outline is the s
 | `Action` | `chain/tx.tsx` | Every transaction button |
 | `NoticeBar`, `setNotice` | `chain/tx.tsx` | A result that outlives its card |
 | `Board` | `Board.tsx` | The playing surface, by pointer, touch or keyboard |
+| `ModeBar` | `Controls.tsx` | The current mode's controls, in the studio and on home. Any page with a `Board` needs it, or some modes cannot be played |
 
 **`Action`** decides what its button says. Without a wallet it connects; on another network it offers the switch; otherwise it carries `label`, or is disabled with the reason in `blocked` printed below. It simulates first and explains a failure, then follows the transaction. `outcome` builds the success message from the receipt's events, and returns `null` if the expected event is missing. Set `lasting` when success removes the card the button sits on.
 
@@ -117,6 +119,8 @@ The drawer is square-cornered when docked to the side. The tile outline is the s
 
 - **Do** use a role token. Add a role before using a primitive in a component.
 - **Do** put the reason beside a disabled control.
+- **Do** make anything that replaces the visitor's board undoable, and say so in the hint line.
+- **Do** pass errors through `explain()`. Never print a raw message.
 - **Do** name the outcome on the button: "Mint plane for 0.005 ETH".
 - **Do** report what the receipt shows after a transaction.
 - **Don't** put a second filled button in a view.
@@ -129,6 +133,6 @@ The drawer is square-cornered when docked to the side. The tile outline is the s
 1. Add its name to `Route` and `readRoute` in `web/src/ui.tsx`, and render it in `App` in `web/src/App.tsx`.
 2. Start with `<main id="main">`, one `h1`, then a `.band` section per topic, each with an `h2`.
 3. Lay out each section with `.stack` and `.row`.
-4. If it reads a contract, render it from `web/src/chain/Root.tsx` through a portal, as `Live` does. Read with `useRead`, wrap the result in `State`, and write with `Action`.
+4. If it reads a contract, render it from `web/src/chain/Root.tsx` through a portal, as `Live` and `Contracts` do. Read with `useRead`, wrap the result in `State`, and write with `Action`.
 5. Give it one `.btn.primary`.
 6. Add its widths and an `audit()` call to `web/tests/e2e.mjs`.
